@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Office Desk Booking</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f5f5f5;
+      --surface: #ffffff;
+      --border: #e1e1e1;
+      --text: #242424;
+      --muted: #616161;
+      --teams-purple: #5b5fc7;
+      --teams-purple-dark: #4f52b2;
+      --avail: #2563eb;
+      --avail-stroke: #1d4ed8;
+      --mine: #107c10;
+      --mine-stroke: #0b5a0b;
+      --booked: #d13438;
+      --booked-stroke: #a4262c;
+      --partner: #94a3b8;
+      --partner-stroke: #64748b;
+    }
+
+    * { box-sizing: border-box; font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    /* Login Gate */
+    #authScreen {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .auth-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 28px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+    }
+    .auth-header { text-align: center; margin-bottom: 18px; }
+    .auth-header .brand-badge {
+      width: 46px; height: 46px; font-size: 18px; margin: 0 auto 12px;
+    }
+    .auth-header h1 { margin: 0 0 6px; font-size: 20px; }
+    .auth-header p { margin: 0; font-size: 13px; color: var(--muted); }
+
+    .auth-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: #f3f2f1; padding: 4px; border-radius: 6px;
+      margin-bottom: 16px;
+    }
+    .auth-tab {
+      border: none; background: transparent; padding: 8px;
+      border-radius: 4px; font-size: 13px; font-weight: 600;
+      color: var(--muted); cursor: pointer;
+    }
+    .auth-tab.active {
+      background: #ffffff; color: var(--text);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    .field input {
+      width: 100%; padding: 9px 10px; border-radius: 5px;
+      border: 1px solid #c7c7c7; font-size: 13px;
+    }
+    .submit-btn {
+      width: 100%; padding: 10px; margin-top: 6px;
+      background: var(--teams-purple); color: #fff; border: none;
+      border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .submit-btn:hover:not(:disabled) { background: var(--teams-purple-dark); }
+    .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    /* Main App */
+    #appScreen { display: none; }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-badge {
+      width: 32px; height: 32px; border-radius: 6px;
+      background: var(--teams-purple); color: #fff;
+      display: grid; place-items: center; font-weight: 700; font-size: 14px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    .brand span { font-size: 12px; color: var(--muted); }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .control-group { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .user-badge {
+      background: #f3f2f1; border: 1px solid var(--border);
+      padding: 5px 10px; border-radius: 4px; font-size: 13px; color: var(--text);
+    }
+    input[type="date"], button.primary, button.secondary, button.danger {
+      padding: 6px 10px; border-radius: 4px; border: 1px solid #c7c7c7;
+      background: #fff; font-size: 13px; color: var(--text);
+    }
+    button.primary {
+      background: var(--teams-purple); color: #fff; border-color: var(--teams-purple);
+      cursor: pointer; font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) { background: var(--teams-purple-dark); }
+    button.secondary { cursor: pointer; }
+    button.secondary:hover:not(:disabled) { background: #f0f0f0; }
+    button.danger {
+      background: var(--booked); color: #fff; border-color: var(--booked);
+      cursor: pointer; font-weight: 600;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    main {
+      max-width: 1360px;
+      margin: 18px auto;
+      padding: 0 18px;
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 14px;
+      margin-bottom: 12px; font-size: 12px; color: var(--muted);
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+
+    .map-wrap {
+      width: 100%;
+      background: #fff;
+      border: 1px solid #ececec;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    svg#floorplan { width: 100%; height: auto; display: block; }
+
+    .wall { stroke: #111111; stroke-linecap: square; fill: none; }
+    .table-box { fill: #ffffff; stroke: #222222; stroke-width: 3; }
+    .toilet-box { fill: #e5e7eb; stroke: #6b7280; stroke-width: 2.5; }
+    .room-label {
+      font-size: 13px; fill: #6b7280; font-weight: 600;
+      letter-spacing: 0.3px; pointer-events: none; user-select: none;
+    }
+
+    .desk-group { cursor: pointer; }
+    .desk-group.partner { cursor: not-allowed; }
+    .desk-circle { stroke-width: 2.5; transition: filter 0.12s ease; }
+    .desk-group:not(.partner):hover .desk-circle { filter: brightness(1.12); }
+    .desk-group.selected .desk-circle { stroke: #111111; stroke-width: 4; }
+    .desk-label {
+      fill: #ffffff; font-size: 11px; font-weight: 700;
+      text-anchor: middle; dominant-baseline: central;
+      pointer-events: none; user-select: none;
+    }
+    .desk-label.large-lbl { font-size: 13px; }
+
+    .sidebar h2 { margin: 0 0 10px; font-size: 15px; }
+    .stat-row {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      margin-bottom: 16px;
+    }
+    .stat {
+      background: #fafafa; border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px; text-align: center;
+    }
+    .stat strong { display: block; font-size: 18px; }
+    .stat span { font-size: 11px; color: var(--muted); }
+
+    .detail-box {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; margin-bottom: 8px;
+    }
+    .pill.avail { background: #dbeafe; color: #1e40af; }
+    .pill.mine { background: #dcfce7; color: #166534; }
+    .pill.booked { background: #fee2e2; color: #991b1b; }
+    .pill.partner { background: #e2e8f0; color: #475569; }
+
+    .my-booking {
+      background: #f0fdf4; border: 1px solid #bbf7d0;
+      border-radius: 6px; padding: 10px; margin-bottom: 14px; font-size: 13px;
+    }
+    .actions { display: flex; gap: 8px; margin-top: 12px; }
+
+    .roster {
+      border-top: 1px solid var(--border);
+      margin-top: 16px;
+      padding-top: 12px;
+      font-size: 12px;
+    }
+    .roster h3 { margin: 0 0 8px; font-size: 13px; color: var(--text); }
+    .roster-item {
+      display: flex; justify-content: space-between; gap: 8px;
+      padding: 4px 0; border-bottom: 1px solid #f3f3f3; color: var(--muted);
+    }
+    .roster-item strong { color: var(--text); }
+
+    .error-banner {
+      background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+      padding: 10px 14px; border-radius: 6px; margin-bottom: 12px;
+      font-size: 13px; display: none;
+    }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px;
+      background: #242424; color: #fff; padding: 10px 14px;
+      border-radius: 6px; font-size: 13px; opacity: 0;
+      pointer-events: none; transition: opacity 0.2s; z-index: 999;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <!-- SIGN-IN / REGISTER SCREEN -->
+  <div id="authScreen">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand-badge">DB</div>
+        <h1>Office Desk Booking</h1>
+        <p>Use your work email to book a desk for the day.</p>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" id="tabSignIn">Sign In</button>
+        <button type="button" class="auth-tab" id="tabSignUp">First Time? Register</button>
+      </div>
+
+      <div id="authError" class="error-banner"></div>
+
+      <form id="authForm">
+        <div class="field" id="nameField" style="display:none;">
+          <label for="fullNameInput">Full Name</label>
+          <input type="text" id="fullNameInput" placeholder="e.g., Alex Meyer" autocomplete="name" />
+        </div>
+        <div class="field">
+          <label for="emailInput">Work Email</label>
+          <input type="email" id="emailInput" placeholder="name@company.com" required autocomplete="email" />
+        </div>
+        <div class="field">
+          <label for="passwordInput">Password</label>
+          <input type="password" id="passwordInput" placeholder="At least 6 characters" required minlength="6" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="submit-btn" id="authSubmitBtn">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN BOOKING APP -->
+  <div id="appScreen">
+    <header>
+      <div class="brand">
+        <div class="brand-badge">DB</div>
+        <div>
+          <h1>Office Desk Booking</h1>
+          <span>Live Shared Office Map</span>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="control-group">
+          <label for="datePicker"><strong>Date:</strong></label>
+          <input type="date" id="datePicker" />
+        </div>
+        <div class="user-badge" id="userBadge">Signed in</div>
+        <button class="secondary" id="refreshBtn">Refresh</button>
+        <button class="secondary" id="signOutBtn">Sign Out</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <div id="errorBanner" class="error-banner"></div>
+
+        <div class="legend">
+          <div class="legend-item"><span class="dot" style="background:var(--avail)"></span> Available</div>
+          <div class="legend-item"><span class="dot" style="background:var(--mine)"></span> Your Booking</div>
+          <div class="legend-item"><span class="dot" style="background:var(--booked)"></span> Booked by Colleague</div>
+          <div class="legend-item"><span class="dot" style="background:var(--partner)"></span> Partner Desk (Non-Bookable)</div>
+        </div>
+
+        <div class="map-wrap">
+          <svg id="floorplan" viewBox="0 0 1055 890" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="entranceArrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 Z" fill="#111111" />
+              </marker>
+            </defs>
+
+            <!-- WALLS -->
+            <g id="walls">
+              <!-- Room 1 (Top-Left) -->
+              <line class="wall" x1="7" y1="15" x2="340" y2="15" stroke-width="7" />
+              <line class="wall" x1="7" y1="15" x2="7" y2="390" stroke-width="8" />
+              <line class="wall" x1="340" y1="15" x2="340" y2="176" stroke-width="6" />
+              <line class="wall" x1="340" y1="176" x2="377" y2="176" stroke-width="4" />
+              <line class="wall" x1="11" y1="390" x2="315" y2="390" stroke-width="5" />
+              <line class="wall" x1="315" y1="346" x2="315" y2="390" stroke-width="3" />
+              <line class="wall" x1="315" y1="346" x2="377" y2="346" stroke-width="3" />
+
+              <!-- Room 2 (Top-Center) -->
+              <line class="wall" x1="377" y1="9" x2="660" y2="9" stroke-width="6" />
+              <line class="wall" x1="377" y1="9" x2="377" y2="176" stroke-width="5" />
+              <line class="wall" x1="660" y1="9" x2="660" y2="171" stroke-width="4" />
+              <line class="wall" x1="660" y1="171" x2="692" y2="171" stroke-width="3" />
+
+              <!-- Room 3 (Top-Right) -->
+              <line class="wall" x1="692" y1="4" x2="1030" y2="4" stroke-width="5" />
+              <line class="wall" x1="692" y1="4" x2="692" y2="171" stroke-width="4" />
+              <line class="wall" x1="1030" y1="4" x2="1030" y2="258" stroke-width="5" />
+              <line class="wall" x1="717" y1="258" x2="1030" y2="258" stroke-width="5" />
+              <line class="wall" x1="717" y1="258" x2="717" y2="294" stroke-width="3" />
+
+              <!-- Room 4 (Middle-Right Upper) -->
+              <line class="wall" x1="717" y1="294" x2="1031" y2="294" stroke-width="4" />
+              <line class="wall" x1="1031" y1="294" x2="1031" y2="525" stroke-width="4" />
+              <line class="wall" x1="708" y1="525" x2="1031" y2="525" stroke-width="5" />
+              <line class="wall" x1="708" y1="525" x2="708" y2="554" stroke-width="3" />
+
+              <!-- Room 5 (Middle-Right Narrow) -->
+              <line class="wall" x1="708" y1="554" x2="1031" y2="554" stroke-width="4" />
+              <line class="wall" x1="1031" y1="554" x2="1031" y2="637" stroke-width="4" />
+              <line class="wall" x1="696" y1="637" x2="1031" y2="637" stroke-width="4" />
+
+              <!-- Room 6 (Bottom-Right) -->
+              <line class="wall" x1="696" y1="662" x2="1036" y2="662" stroke-width="4" />
+              <line class="wall" x1="1036" y1="662" x2="1036" y2="873" stroke-width="5" />
+              <line class="wall" x1="686" y1="873" x2="1036" y2="873" stroke-width="5" />
+              <line class="wall" x1="686" y1="704" x2="686" y2="873" stroke-width="4" />
+              <line class="wall" x1="655" y1="704" x2="686" y2="704" stroke-width="3" />
+
+              <!-- Kitchen Room (Bottom-Center) -->
+              <line class="wall" x1="392" y1="699" x2="544" y2="699" stroke-width="4" />
+              <line class="wall" x1="392" y1="699" x2="392" y2="872" stroke-width="4" />
+              <line class="wall" x1="392" y1="872" x2="655" y2="872" stroke-width="4" />
+              <line class="wall" x1="655" y1="704" x2="655" y2="872" stroke-width="4" />
+
+              <!-- Curved Hallway Wall & Entrance Partitions -->
+              <path class="wall" d="M 377 346 Q 495 372 541 507" stroke-width="4" />
+              <line class="wall" x1="248" y1="600" x2="413" y2="600" stroke-width="4" />
+              <rect class="wall" x="396" y="660" width="148" height="39" stroke-width="3" />
+            </g>
+
+            <!-- WHITE TABLES -->
+            <g id="tables">
+              <rect class="table-box" x="75" y="203" width="165" height="140" />
+              <rect class="table-box" x="436" y="36" width="165" height="140" />
+              <rect class="table-box" x="794" y="347" width="165" height="140" />
+              <rect class="table-box" x="730" y="566" width="282" height="35" />
+              <rect class="table-box" x="794" y="700" width="165" height="139" />
+            </g>
+
+            <!-- TOILET & ENTRANCE LANDMARKS -->
+            <g id="landmarks">
+              <rect class="toilet-box" x="402" y="507" width="137" height="46" rx="4" />
+              <text x="470.5" y="530" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="#374151">Toilet</text>
+
+              <line x1="245" y1="630" x2="405" y2="630" stroke="#111111" stroke-width="3" marker-end="url(#entranceArrow)" />
+              <text class="room-label" x="260" y="590" fill="#111111">Entrance</text>
+            </g>
+
+            <!-- ROOM LABELS -->
+            <g id="labels">
+              <text class="room-label" x="20" y="376">Room 1</text>
+              <text class="room-label" x="488" y="26">Room 2</text>
+              <text class="room-label" x="704" y="24">Room 3</text>
+              <text class="room-label" x="726" y="315">Room 4</text>
+              <text class="room-label" x="716" y="628">Room 5</text>
+              <text class="room-label" x="700" y="684">Room 6</text>
+              <text class="room-label" x="404" y="860">Kitchen</text>
+              <text class="room-label" x="555" y="455" fill="#9ca3af">CORRIDOR</text>
+            </g>
+
+            <!-- DESKS LAYER -->
+            <g id="desksLayer"></g>
+          </svg>
+        </div>
+      </section>
+
+      <aside class="card sidebar">
+        <h2>Availability Summary</h2>
+        <div class="stat-row">
+          <div class="stat"><strong id="statAvail">0</strong><span>Available</span></div>
+          <div class="stat"><strong id="statBooked">0</strong><span>Booked</span></div>
+          <div class="stat"><strong id="statPartner">2</strong><span>Partner</span></div>
+        </div>
+
+        <div id="myBookingBox" class="my-booking" style="display:none;"></div>
+
+        <div id="deskDetail" class="detail-box">
+          <p style="color:var(--muted); margin:0;">Click any desk on the floor plan to view details, book for the full day, or cancel your reservation.</p>
+        </div>
+
+        <div class="roster">
+          <h3>Who's in the Office</h3>
+          <div id="rosterList">Loading...</div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const SUPABASE_URL = "https://dgqryhfiwilcvsexjxaa.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_sHYrjWODsexVQBAmBbyXyw_WLTQRutN";
+
+    // Optional: set your company email domain (e.g. "@yourcompany.de") to restrict registrations
+    const ALLOWED_DOMAIN = "";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const DESKS = [
+      // Room 1 (Top-Left): 1 Non-bookable Partner + 3 Bookable (triangle)
+      { id: "P01", room: "Room 1", type: "Partner", bookable: false, cx: 140, cy: 88, r: 42 },
+      { id: "D01", room: "Room 1", type: "Standard", bookable: true, cx: 157, cy: 231, r: 18 },
+      { id: "D02", room: "Room 1", type: "Standard", bookable: true, cx: 103, cy: 286, r: 18 },
+      { id: "D03", room: "Room 1", type: "Standard", bookable: true, cx: 204, cy: 287, r: 18 },
+
+      // Room 2 (Top-Center): 4 Bookable (2x2)
+      { id: "D04", room: "Room 2", type: "Standard", bookable: true, cx: 465, cy: 65, r: 18 },
+      { id: "D05", room: "Room 2", type: "Standard", bookable: true, cx: 558, cy: 65, r: 18 },
+      { id: "D06", room: "Room 2", type: "Standard", bookable: true, cx: 465, cy: 136, r: 18 },
+      { id: "D07", room: "Room 2", type: "Standard", bookable: true, cx: 558, cy: 137, r: 18 },
+
+      // Room 3 (Top-Right): 1 Non-bookable Partner + Felix (Bookable)
+      { id: "P02", room: "Room 3", type: "Partner", bookable: false, cx: 855, cy: 69, r: 42 },
+      { id: "Felix", room: "Room 3", type: "Dedicated Desk", bookable: true, cx: 942, cy: 188, r: 42 },
+
+      // Room 4 (Middle-Right Upper): 4 Bookable (2x2)
+      { id: "D08", room: "Room 4", type: "Standard", bookable: true, cx: 823, cy: 376, r: 18 },
+      { id: "D09", room: "Room 4", type: "Standard", bookable: true, cx: 916, cy: 376, r: 18 },
+      { id: "D10", room: "Room 4", type: "Standard", bookable: true, cx: 823, cy: 448, r: 18 },
+      { id: "D11", room: "Room 4", type: "Standard", bookable: true, cx: 916, cy: 448, r: 18 },
+
+      // Room 5 (Middle-Right Narrow): 3 Bookable (horizontal row)
+      { id: "D12", room: "Room 5", type: "Standard", bookable: true, cx: 774, cy: 583, r: 18 },
+      { id: "D13", room: "Room 5", type: "Standard", bookable: true, cx: 870, cy: 583, r: 18 },
+      { id: "D14", room: "Room 5", type: "Standard", bookable: true, cx: 967, cy: 584, r: 18 },
+
+      // Room 6 (Bottom-Right): 4 Bookable (2x2)
+      { id: "D15", room: "Room 6", type: "Standard", bookable: true, cx: 823, cy: 729, r: 18 },
+      { id: "D16", room: "Room 6", type: "Standard", bookable: true, cx: 916, cy: 729, r: 18 },
+      { id: "D17", room: "Room 6", type: "Standard", bookable: true, cx: 823, cy: 800, r: 18 },
+      { id: "D18", room: "Room 6", type: "Standard", bookable: true, cx: 916, cy: 800, r: 18 },
+
+      // Bottom-Center Room: Bookable Kitchen
+      { id: "Kitchen", room: "Kitchen", type: "Kitchen Workspace", bookable: true, cx: 521, cy: 777, r: 42 }
+    ];
+
+    let authMode = "signin"; // "signin" | "signup"
+    let currentUser = null;  // { email, name }
+    let dayBookings = {};    // { [deskId]: { id, email, name } }
+    let selectedDeskId = null;
+    let isBusy = false;
+
+    const authScreen = document.getElementById("authScreen");
+    const appScreen = document.getElementById("appScreen");
+    const authError = document.getElementById("authError");
+    const authForm = document.getElementById("authForm");
+    const nameField = document.getElementById("nameField");
+    const fullNameInput = document.getElementById("fullNameInput");
+    const emailInput = document.getElementById("emailInput");
+    const passwordInput = document.getElementById("passwordInput");
+    const authSubmitBtn = document.getElementById("authSubmitBtn");
+    const tabSignIn = document.getElementById("tabSignIn");
+    const tabSignUp = document.getElementById("tabSignUp");
+
+    const datePicker = document.getElementById("datePicker");
+    const userBadge = document.getElementById("userBadge");
+    const desksLayer = document.getElementById("desksLayer");
+    const deskDetail = document.getElementById("deskDetail");
+    const myBookingBox = document.getElementById("myBookingBox");
+    const rosterList = document.getElementById("rosterList");
+    const errorBanner = document.getElementById("errorBanner");
+
+    datePicker.value = new Date().toISOString().split("T")[0];
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.style.display = "block";
+    }
+
+    function clearError() {
+      errorBanner.style.display = "none";
+    }
+
+    function showAuthError(msg) {
+      authError.textContent = msg;
+      authError.style.display = "block";
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      authError.style.display = "none";
+      const isSignUp = mode === "signup";
+      tabSignIn.classList.toggle("active", !isSignUp);
+      tabSignUp.classList.toggle("active", isSignUp);
+      nameField.style.display = isSignUp ? "block" : "none";
+      fullNameInput.required = isSignUp;
+      passwordInput.autocomplete = isSignUp ? "new-password" : "current-password";
+      authSubmitBtn.textContent = isSignUp ? "Create Account" : "Sign In";
+    }
+
+    tabSignIn.addEventListener("click", () => setAuthMode("signin"));
+    tabSignUp.addEventListener("click", () => setAuthMode("signup"));
+
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authError.style.display = "none";
+
+      const email = emailInput.value.trim().toLowerCase();
+      const password = passwordInput.value;
+      const fullName = fullNameInput.value.trim();
+
+      if (ALLOWED_DOMAIN && !email.endsWith(ALLOWED_DOMAIN.toLowerCase())) {
+        showAuthError(`Please use your company email ending in ${ALLOWED_DOMAIN}.`);
+        return;
+      }
+
+      authSubmitBtn.disabled = true;
+      authSubmitBtn.textContent = authMode === "signup" ? "Creating account..." : "Signing in...";
+
+      try {
+        if (authMode === "signup") {
+          const { data, error } = await sb.auth.signUp({
+            email,
+            password,
+            options: { data: { full_name: fullName } }
+          });
+          if (error) {
+            showAuthError(error.message);
+            return;
+          }
+          if (!data.session) {
+            showAuthError("Account created, but email confirmation is still ON in Supabase. Turn off 'Confirm email' in Supabase → Authentication → Providers → Email.");
+            return;
+          }
+          applySession(data.session);
+        } else {
+          const { data, error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) {
+            showAuthError(error.message);
+            return;
+          }
+          applySession(data.session);
+        }
+      } finally {
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = authMode === "signup" ? "Create Account" : "Sign In";
+      }
+    });
+
+    document.getElementById("signOutBtn").addEventListener("click", async () => {
+      await sb.auth.signOut();
+      currentUser = null;
+      appScreen.style.display = "none";
+      authScreen.style.display = "grid";
+    });
+
+    function extractDisplayName(user) {
+      const meta = user.user_metadata || {};
+      if (meta.full_name) return meta.full_name;
+      if (meta.name) return meta.name;
+      const email = user.email || "";
+      return email.split("@")[0].split(/[._-]+/).map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(" ");
+    }
+
+    async function refreshBoard() {
+      if (!currentUser) return;
+      clearError();
+      const { data, error } = await sb
+        .from("desk_bookings")
+        .select("id, desk_id, user_email, user_name")
+        .eq("booking_date", datePicker.value);
+
+      if (error) {
+        showError("Could not load bookings: " + error.message);
+        return;
+      }
+
+      const map = {};
+      (data || []).forEach(row => {
+        map[row.desk_id] = {
+          id: row.id,
+          email: row.user_email.toLowerCase(),
+          name: row.user_name
+        };
+      });
+      dayBookings = map;
+      render();
+    }
+
+    async function bookDesk(deskId) {
+      if (isBusy || !currentUser) return;
+      isBusy = true;
+      render();
+      clearError();
+
+      try {
+        const { error } = await sb.rpc("book_my_desk", {
+          p_desk_id: deskId,
+          p_booking_date: datePicker.value,
+          p_user_name: currentUser.name
+        });
+
+        if (error) {
+          if (error.code === "23505") {
+            showToast(`${deskId} was just booked by someone else.`);
+          } else {
+            showError(error.message);
+          }
+        } else {
+          showToast(`Booked ${deskId} for ${datePicker.value}.`);
+        }
+        await refreshBoard();
+      } finally {
+        isBusy = false;
+        render();
+      }
+    }
+
+    async function cancelBooking(deskId) {
+      if (isBusy || !currentUser) return;
+      const booking = dayBookings[deskId];
+      if (!booking || booking.email !== currentUser.email) return;
+
+      isBusy = true;
+      render();
+      clearError();
+
+      try {
+        const { error } = await sb
+          .from("desk_bookings")
+          .delete()
+          .eq("id", booking.id);
+
+        if (error) {
+          showError("Could not cancel booking: " + error.message);
+        } else {
+          showToast(`Cancelled booking for ${deskId}.`);
+        }
+        await refreshBoard();
+      } finally {
+        isBusy = false;
+        render();
+      }
+    }
+
+    function render() {
+      desksLayer.innerHTML = "";
+
+      let availCount = 0;
+      let bookedCount = 0;
+      let myDeskId = null;
+
+      DESKS.forEach(d => {
+        const booking = dayBookings[d.id];
+        const isMine = booking && booking.email === currentUser.email;
+        if (isMine) myDeskId = d.id;
+
+        let fill = "var(--avail)", stroke = "var(--avail-stroke)";
+        if (!d.bookable) {
+          fill = "var(--partner)"; stroke = "var(--partner-stroke)";
+        } else if (isMine) {
+          fill = "var(--mine)"; stroke = "var(--mine-stroke)";
+          bookedCount++;
+        } else if (booking) {
+          fill = "var(--booked)"; stroke = "var(--booked-stroke)";
+          bookedCount++;
+        } else {
+          availCount++;
+        }
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("class", `desk-group ${!d.bookable ? "partner" : ""} ${selectedDeskId === d.id ? "selected" : ""}`);
+        g.addEventListener("click", () => {
+          selectedDeskId = d.id;
+          render();
+        });
+
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("class", "desk-circle");
+        circle.setAttribute("cx", d.cx);
+        circle.setAttribute("cy", d.cy);
+        circle.setAttribute("r", d.r);
+        circle.setAttribute("fill", fill);
+        circle.setAttribute("stroke", stroke);
+
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("class", `desk-label ${d.r > 20 ? "large-lbl" : ""}`);
+        text.setAttribute("x", d.cx);
+        text.setAttribute("y", d.cy);
+        text.textContent = d.id;
+
+        g.appendChild(circle);
+        g.appendChild(text);
+        desksLayer.appendChild(g);
+      });
+
+      document.getElementById("statAvail").textContent = availCount;
+      document.getElementById("statBooked").textContent = bookedCount;
+
+      if (myDeskId) {
+        const md = DESKS.find(x => x.id === myDeskId);
+        myBookingBox.style.display = "block";
+        myBookingBox.innerHTML = `
+          <strong>Your booking (${escapeHtml(datePicker.value)}):</strong><br/>
+          ${escapeHtml(md.id)} — ${escapeHtml(md.room)}
+          <div class="actions">
+            <button class="danger" ${isBusy ? "disabled" : ""} onclick="cancelBooking('${md.id}')">
+              ${isBusy ? "Working..." : "Cancel Reservation"}
+            </button>
+          </div>
+        `;
+      } else {
+        myBookingBox.style.display = "none";
+      }
+
+      const bookedEntries = Object.entries(dayBookings);
+      if (bookedEntries.length === 0) {
+        rosterList.innerHTML = `<span style="color:var(--muted)">No bookings for ${escapeHtml(datePicker.value)} yet.</span>`;
+      } else {
+        rosterList.innerHTML = bookedEntries
+          .map(([deskId, b]) => {
+            const label = b.email === currentUser.email ? `${b.name} (You)` : b.name;
+            return `<div class="roster-item"><span>${escapeHtml(label)}</span><strong>${escapeHtml(deskId)}</strong></div>`;
+          })
+          .join("");
+      }
+
+      if (!selectedDeskId) return;
+      const d = DESKS.find(x => x.id === selectedDeskId);
+      const booking = dayBookings[d.id];
+      const isMine = booking && booking.email === currentUser.email;
+
+      let statusHtml = "";
+      let actionHtml = "";
+
+      if (!d.bookable) {
+        statusHtml = `<span class="pill partner">Non-Bookable Partner Desk</span><p>Reserved for partners and unavailable for booking.</p>`;
+      } else if (isMine) {
+        statusHtml = `<span class="pill mine">Booked by You</span><p>Reserved for the full day on ${escapeHtml(datePicker.value)}.</p>`;
+        actionHtml = `<div class="actions"><button class="danger" ${isBusy ? "disabled" : ""} onclick="cancelBooking('${d.id}')">${isBusy ? "Working..." : "Cancel My Booking"}</button></div>`;
+      } else if (booking) {
+        statusHtml = `<span class="pill booked">Booked by ${escapeHtml(booking.name)}</span><p>Unavailable for ${escapeHtml(datePicker.value)}.</p>`;
+      } else {
+        const moveNote = myDeskId ? ` (moves from ${myDeskId})` : "";
+        statusHtml = `<span class="pill avail">Available</span><p>Available for full-day booking on ${escapeHtml(datePicker.value)}.</p>`;
+        actionHtml = `<div class="actions"><button class="primary" ${isBusy ? "disabled" : ""} onclick="bookDesk('${d.id}')">${isBusy ? "Saving..." : `Book ${escapeHtml(d.id)}${escapeHtml(moveNote)}`}</button></div>`;
+      }
+
+      deskDetail.innerHTML = `
+        <h3 style="margin:0 0 4px;">${escapeHtml(d.id)}</h3>
+        <div style="color:var(--muted); margin-bottom:8px;">${escapeHtml(d.room)} • ${escapeHtml(d.type)}</div>
+        ${statusHtml}
+        ${actionHtml}
+      `;
+    }
+
+    function applySession(session) {
+      if (session && session.user) {
+        currentUser = {
+          email: (session.user.email || "").toLowerCase(),
+          name: extractDisplayName(session.user)
+        };
+        userBadge.textContent = currentUser.name;
+        authScreen.style.display = "none";
+        appScreen.style.display = "block";
+        refreshBoard();
+      } else {
+        currentUser = null;
+        appScreen.style.display = "none";
+        authScreen.style.display = "grid";
+      }
+    }
+
+    datePicker.addEventListener("change", refreshBoard);
+    document.getElementById("refreshBtn").addEventListener("click", refreshBoard);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && currentUser) refreshBoard();
+    });
+
+    sb.auth.onAuthStateChange((_event, session) => applySession(session));
+    sb.auth.getSession().then(({ data: { session } }) => applySession(session));
+  </script>
+</body>
+</html>
